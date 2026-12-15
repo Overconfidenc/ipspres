@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxa — разбор вокала</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <p class="kicker">один голос · локально</p>
+    <h1>Voxa</h1>
+    <p class="lede">Разбор пения: строй, вибрато и фраза. Ось ноты важнее её краёв.</p>
+  </div>
+  <form id="form" class="controls">
+    <label>Псевдоним <input name="alias" value="локально" autocomplete="off"></label>
+    <label>Профиль
+      <select name="profile" id="profile"></select>
+    </label>
+    <label>Тоника
+      <select name="tonic" id="tonic">
+        <option value="">угадать</option>
+      </select>
+    </label>
+    <label>Лад
+      <select name="mode">
+        <option value="">авто</option>
+        <option value="major">мажор</option>
+        <option value="minor">минор</option>
+      </select>
+    </label>
+    <label>Минус
+      <select name="separation">
+        <option value="auto">отделять, если слышен</option>
+        <option value="off">не отделять</option>
+        <option value="on">пытаться отделить</option>
+      </select>
+    </label>
+    <label class="file">Запись <input name="file" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a"></label>
+    <label class="file">MIDI-эталон <input name="reference" type="file" accept=".mid,.midi,audio/midi"></label>
+    <div class="actions">
+      <button type="submit" id="go">Разобрать</button>
+      <button type="button" id="demo">Пример из спецификации</button>
+    </div>
+  </form>
+</header>
+
+<div class="shell">
+  <aside class="sessions" aria-label="Сессии">
+    <div class="aside-head">
+      <h2>Сессии</h2>
+      <p class="hint">История хранит показатели, не чужие голоса.</p>
+    </div>
+    <ul id="sessions"></ul>
+  </aside>
+
+  <main>
+    <p id="status" class="status" role="status"></p>
+    <section id="caveats" class="caveats" hidden></section>
+
+    <section class="summary" id="summary" hidden>
+      <div class="scoreline" id="scoreline"></div>
+      <div id="paragraphs"></div>
+    </section>
+
+    <section class="stage" id="stage" hidden>
+      <div class="transport">
+        <button type="button" id="play">Слушать</button>
+        <span id="clock">0:00</span>
+        <span class="keys">пробел — слушать, стрелки — нота, [ и ] — края замечания</span>
+      </div>
+      <div class="ruler" id="ruler"></div>
+      <canvas id="wave" height="96" aria-label="Волна голоса"></canvas>
+      <div class="lane" id="lane" role="list" aria-label="Ноты"></div>
+      <div class="phrases" id="phrases" aria-label="Фразы"></div>
+      <div class="playhead" id="playhead" hidden></div>
+      <canvas id="cents" height="150" aria-label="Отклонение в центах от цели ноты"></canvas>
+      <div class="legend">
+        <span><i class="swatch in"></i> in — в допуске</span>
+        <span><i class="swatch edge"></i> edge — на границе</span>
+        <span><i class="swatch out"></i> out — мимо</span>
+        <span><i class="swatch expressive"></i> expressive — приём, ось в допуске</span>
+      </div>
+    </section>
+
+    <section id="findings" class="findings" hidden>
+      <h2>Замечания</h2>
+      <ol id="finding-list"></ol>
+    </section>
+
+    <section class="split">
+      <section id="compare" class="panel">
+        <h2>Два дубля</h2>
+        <p class="hint">Отметьте две сессии слева. Сравнение включается только если это один материал.</p>
+        <label class="check"><input type="checkbox" id="same-material"> Это одна и та же фраза</label>
+        <button type="button" id="compare-go">Сравнить отмеченные</button>
+        <div id="compare-out"></div>
+      </section>
+      <section id="details" class="panel">
+        <h2>Подробности записи</h2>
+        <dl id="detail-list"></dl>
+      </section>
+    </section>
+
+    <section class="panel exercise">
+      <h2>Упражнение</h2>
+      <p class="hint">Короткое окно без полного отчёта: ноль — ближайший полутон. Признак напряжения сюда не входит.</p>
+      <button type="button" id="mic">Включить микрофон</button>
+      <canvas id="live" height="120" aria-label="Живая кривая центов"></canvas>
+    </section>
+
+    <p class="footer">Признак напряжения сравнивает акустику внутри этой записи. Это не медицинское заключение и не оценка красоты.</p>
+  </main>
+
+  <aside class="inspector" aria-live="polite">
+    <h2>Нота</h2>
+    <div id="card"><p class="hint">Выберите ноту на ленте или стрелками.</p></div>
+    <div class="exports">
+      <button type="button" id="export-json">Скачать JSON</button>
+      <button type="button" id="export-png">Скачать ленту</button>
+    </div>
+  </aside>
+</div>
+<audio id="player" preload="auto"></audio>
+<script src="/app.js"></script>
+</body>
+</html>

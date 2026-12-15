@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voxa.local/schema/analysis-0.1.json",
+  "title": "Analysis",
+  "type": "object",
+  "required": ["version", "id", "source", "profile", "findings"],
+  "properties": {
+    "version": {"const": "0.1"},
+    "id": {"type": "string", "pattern": "^an_[0-9a-f]+$"},
+    "source": {
+      "type": "object",
+      "required": ["name", "duration_s", "sample_rate_hz", "quality"],
+      "properties": {
+        "name": {"type": "string"},
+        "duration_s": {"type": "number"},
+        "sample_rate_hz": {"type": "integer"},
+        "quality": {
+          "type": "object",
+          "required": ["clipped", "too_quiet", "noisy", "likely_mix", "separation_applied"],
+          "properties": {
+            "clipped": {"type": "boolean"},
+            "too_quiet": {"type": "boolean"},
+            "noisy": {"type": "boolean"},
+            "likely_mix": {"type": "boolean"},
+            "separation_applied": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "profile": {"type": "string"},
+    "pitch": {
+      "type": "object",
+      "properties": {
+        "frames_voiced": {"type": "integer"},
+        "fallback_frames": {"type": "integer"}
+      }
+    },
+    "key": {
+      "type": "object",
+      "required": ["tonic", "mode", "confidence", "origin"],
+      "properties": {
+        "tonic": {"type": "string"},
+        "mode": {"enum": ["major", "minor", "unknown"]},
+        "confidence": {"type": "number"},
+        "origin": {"enum": ["estimated", "given"]}
+      }
+    },
+    "range": {"type": "object"},
+    "notes": {"type": "array"},
+    "phrases": {"type": "array"},
+    "scores": {"type": "object"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "time_s", "code", "facts", "text"],
+        "properties": {
+          "id": {"type": "string"},
+          "severity": {"enum": ["info", "notice", "main"]},
+          "time_s": {"type": "array", "minItems": 2, "maxItems": 2},
+          "code": {"type": "string"},
+          "facts": {"type": "object"},
+          "text": {"type": "string"}
+        }
+      }
+    },
+    "report": {"type": "object"},
+    "contour": {"type": "array"},
+    "timing": {"type": "object"}
+  },
+  "additionalProperties": true
+}

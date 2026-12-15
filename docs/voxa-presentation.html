@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxa — интеллектуальный анализатор вокала</title>
+<style>
+  :root {
+    --bg: #100f0c;
+    --slide: #171611;
+    --ink: #f4f0e6;
+    --muted: #a39b8c;
+    --faint: #6f685c;
+    --line: #2c2923;
+    --accent: #e0a15c;
+    --accent-ink: #2a1c0c;
+    --good: #9cbaa4;
+    --edge: #e0b36a;
+    --out: #d4897a;
+    --expr: #8eacc4;
+    --fill: #221f1a;
+    --fill-2: #2a261f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  body { font-family: "Segoe UI", "Helvetica Neue", sans-serif; overflow: hidden; }
+  button, a { font-family: inherit; }
+  #frame {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1280px;
+    height: 720px;
+    background: var(--slide);
+    transform-origin: center center;
+    overflow: hidden;
+  }
+  .progress {
+    position: absolute;
+    left: 0; top: 0; height: 3px;
+    background: var(--accent);
+    width: 0;
+  }
+  .slide {
+    display: none;
+    position: absolute;
+    left: 0; right: 0; top: 3px; bottom: 56px;
+    padding: 28px 56px 18px;
+    flex-direction: column;
+  }
+  .slide.on { display: flex; }
+  .kicker {
+    margin: 0 0 6px;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1, h2 {
+    font-family: "Palatino Linotype", Palatino, Georgia, serif;
+    font-weight: 500;
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  h2 { font-size: 34px; line-height: 1.15; margin-bottom: 16px; }
+  .content { flex: 1; min-height: 0; }
+  .lead { font-size: 22px; line-height: 1.45; margin: 0; max-width: 980px; }
+  .muted { color: var(--muted); }
+  .faint { color: var(--faint); }
+  p { margin: 0; }
+  .cols { display: grid; gap: 18px; }
+  .cols-2 { grid-template-columns: 1fr 1fr; }
+  .cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .cols-5 { grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr; }
+  .card {
+    background: var(--fill);
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .card p, .card li { font-size: 14px; line-height: 1.4; color: var(--muted); }
+  .card strong { color: var(--ink); font-weight: 600; }
+  ul, ol { margin: 0; padding-left: 18px; }
+  li { margin: 4px 0; }
+  li strong { color: var(--ink); }
+  .plain { list-style: none; padding: 0; }
+  .plain li { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.35; }
+  .plain li:first-child { border-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--faint); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.92em; color: var(--accent); }
+  .chrome {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 20px;
+    border-top: 1px solid var(--line);
+    background: var(--slide);
+  }
+  .chrome button, .toc button {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chrome button:hover, .toc button:hover { border-color: var(--accent); color: var(--accent); }
+  .chrome .spacer { flex: 1; }
+  .count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 72px; }
+  .hint { color: var(--faint); font-size: 12px; }
+  #toc {
+    display: none;
+    position: absolute;
+    inset: 3px 0 56px 0;
+    background: rgba(16, 15, 12, 0.96);
+    padding: 28px 56px;
+    overflow: auto;
+    z-index: 3;
+  }
+  #toc.open { display: block; }
+  #toc h2 { margin-bottom: 12px; }
+  .toc-part { margin: 14px 0 6px; color: var(--accent); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .toc-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+  .toc button { text-align: left; border: 0; padding: 4px 0; color: var(--ink); background: transparent; cursor: pointer; font-size: 15px; }
+  .toc button.here { color: var(--accent); }
+  #notes {
+    display: none;
+    position: absolute;
+    left: 28px; right: 28px; bottom: 68px;
+    background: var(--fill-2);
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+    z-index: 2;
+    max-height: 168px;
+    overflow: auto;
+  }
+  #notes.open { display: block; }
+  #notes p { font-size: 14px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; }
+  .notes { display: none; }
+  .title-slide { justify-content: center; }
+  .title-slide h1 { font-size: 84px; line-height: 0.95; margin-bottom: 16px; }
+  .title-slide .lead { font-size: 26px; max-width: 760px; }
+  .meta { display: flex; gap: 28px; margin-top: 36px; }
+  .meta div { min-width: 180px; }
+  .meta span { display: block; color: var(--faint); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px; }
+  .meta b { font-weight: 500; font-size: 16px; }
+  .rule {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .rule:first-child { border-top: 0; }
+  .rule .n { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .rule b { display: block; margin-bottom: 2px; }
+  .rule span { color: var(--muted); font-size: 14px; line-height: 1.35; }
+  .pipe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .step {
+    background: var(--fill);
+    border: 1px solid var(--line);
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .step em { display: block; font-style: normal; color: var(--faint); font-size: 11px; letter-spacing: 0.04em; }
+  .arrow { color: var(--faint); }
+  .bars { display: flex; flex-direction: column; gap: 10px; }
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 48px; gap: 10px; align-items: center; font-size: 14px; }
+  .track { height: 10px; background: var(--fill-2); }
+  .track i { display: block; height: 100%; background: var(--accent); }
+  .pill {
+    display: inline-block;
+    padding: 2px 7px;
+    font-size: 12px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .tag-in { color: var(--good); }
+  .tag-edge { color: var(--edge); }
+  .tag-out { color: var(--out); }
+  .tag-expr { color: var(--expr); }
+  .mods { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 16px; }
+  .mod { border-top: 1px solid var(--line); padding-top: 6px; }
+  .mod b { display: block; font-size: 13px; }
+  .mod span { color: var(--muted); font-size: 13px; line-height: 1.3; }
+  .mock { display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; height: 100%; }
+  .lane { display: flex; gap: 4px; align-items: flex-end; height: 72px; }
+  .note {
+    flex: 1;
+    background: var(--fill-2);
+    border-top: 3px solid var(--good);
+    height: 70%;
+    font-size: 11px;
+    padding: 4px;
+    color: var(--muted);
+  }
+  .note.mid { height: 85%; }
+  .note.hi { height: 100%; }
+  .note.edge { border-top-color: var(--edge); }
+  .note.expr { border-top-color: var(--expr); }
+  .end-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 28px; height: 100%; }
+  a.link { color: var(--accent); }
+  .small { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  @media print {
+    #frame { position: static; transform: none !important; }
+    .slide { display: flex !important; position: relative; page-break-after: always; height: 664px; }
+    .chrome, #toc, #notes { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div class="progress" id="bar"></div>
+
+  <section class="slide title-slide on" data-part="Продукт" data-title="Voxa">
+    <p class="kicker">Теоретическая спецификация</p>
+    <h1>Voxa</h1>
+    <p class="lead">Интеллектуальный анализатор вокала. Разбор пения, в котором вибрато, подъезд и фальшь — разные события.</p>
+    <div class="meta">
+      <div><span>Предмет</span><b>Один ведущий голос</b></div>
+      <div><span>Форма</span><b>Локальный офлайн-разбор</b></div>
+      <div><span>Первый код</span><b>Очереди A и B</b></div>
+      <div><span>Источник</span><b>docs/vocal-analyzer.md</b></div>
+    </div>
+    <p class="notes">Это бумажный продукт: код, модели и интерфейс ещё не писались. Презентация пересказывает спецификацию. Имя Voxa рабочее. Предмет — пение, не распознавание речи. Система не ставит диагноз и не заменяет педагога.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Задача">
+    <p class="kicker">Продукт</p>
+    <h2>Певец приносит фразу и уносит место правки</h2>
+    <div class="content cols cols-2">
+      <div>
+        <p class="lead" style="font-size:20px">Запись фразы, куплета или дубля превращается в разбор: где высота уехала от музыкальной цели и какой это тип события.</p>
+        <ul style="margin-top:18px;color:var(--muted);font-size:16px;line-height:1.45">
+          <li>Голос отделяется от тишины, вдоха и шума.</li>
+          <li>Контур высоты собирается в ноты.</li>
+          <li>Строй считается от лада или от эталона.</li>
+          <li>В конце остаётся одно главное замечание и два второстепенных.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Что уже считается интеллектом</h3>
+        <ul class="plain">
+          <li>Ось вибрато, а не его край, сравнивается с целью.</li>
+          <li>Короткий подъезд живёт по правилу жанра.</li>
+          <li>Повтор одного и того же хода важнее одиночной ноты.</li>
+          <li>Текст замечания произносит только измеренные числа.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Формулировки про зажим и опору в продукте — акустические гипотезы относительно собственного среднего этой записи. Медицинского заключения нет. Красота и похожесть на артиста тоже вне шкалы.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Три способа слушать">
+    <p class="kicker">Продукт</p>
+    <h2>Тюнер, караоке-балл и Voxa слушают разное</h2>
+    <div class="content">
+      <table>
+        <thead>
+          <tr><th>Слушатель</th><th>Что видит</th><th>Как отвечает</th><th>Чего не умеет</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Тюнер</strong></td>
+            <td>Мгновенную частоту</td>
+            <td>Близко к ноте прямо сейчас</td>
+            <td>Собрать фразу и отличить вибрато от срыва</td>
+          </tr>
+          <tr>
+            <td><strong>Караоке-балл</strong></td>
+            <td>Совпадение с дорожкой</td>
+            <td>Попал или промахнулся</td>
+            <td>Объяснить систематический ход и жанровый допуск</td>
+          </tr>
+          <tr>
+            <td><strong>Voxa</strong></td>
+            <td>Ось ноты, приём, повтор интервала, фразу</td>
+            <td>Статус ноты и одно главное замечание</td>
+            <td>Оценить красоту, эмоцию и «похожесть на певца»</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-top:16px">Жанр меняет критерий. В классике широкое ровное вибрато — обычный случай. В попе прямой тон на короткой ноте тоже обычный. В джазе и блюзе подъезд к ноте входит в допуск. Поэтому у каждого разбора есть профиль.</p>
+    </div>
+    <p class="notes">Профиль меняет пороги и оставляет графики на месте. Это не фильтр, который прячет «неудобные» ноты. Прямой тон в поп-профиле не штрафуется только потому, что вибрато там не требуется.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Сценарии">
+    <p class="kicker">Продукт</p>
+    <h2>Пять входов, один экран разбора</h2>
+    <div class="content">
+      <table>
+        <thead>
+          <tr><th>Сценарий</th><th>Что приносит человек</th><th>Что уносит</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Самостоятельная спевка</td><td>Один дубль с телефона</td><td>Место ухода строя и ответ, было ли это вибрато</td></tr>
+          <tr><td>Репетиция с эталоном</td><td>Запись плюс MIDI или клик</td><td>Попадание в ноты и в доли</td></tr>
+          <tr><td>Выбор дубля</td><td>Две записи одной фразы</td><td>Какой показатель ровнее и какой живее</td></tr>
+          <tr><td>Разбор с педагогом</td><td>Запись ученика</td><td>Таймкод и график к спорному месту</td></tr>
+          <tr><td>Упражнение у микрофона</td><td>Тон или короткая гамма</td><td>Кривая центов. Это очередь E, не первый выпуск</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="notes">Главный путь, вокруг которого собрана спецификация: загрузить файл, дождаться разбора, увидеть фразу на таймлайне, прочитать три замечания, включить фрагмент. Сравнение дублей включается только после подтверждения, что это один и тот же материал.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Границы">
+    <p class="kicker">Продукт</p>
+    <h2>Границы первой версии</h2>
+    <div class="content cols cols-2">
+      <div class="card">
+        <h3>Входит</h3>
+        <ul>
+          <li>WAV, FLAC, MP3, M4A и микрофон.</li>
+          <li>Один ведущий голос, с минусом или без.</li>
+          <li>Офлайн-разбор от долей секунды до около 10 минут.</li>
+          <li>Русский текст отчёта.</li>
+          <li>Позже — короткое упражнение почти в реальном времени.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Остаётся снаружи</h3>
+        <ul>
+          <li>Сведение, мастеринг, автотюн, генерация минуса.</li>
+          <li>Узнавание личности и любой биометрический профиль.</li>
+          <li>Оценка красоты и сравнение с артистом.</li>
+          <li>Медицинские выводы и «диагностика голоса».</li>
+          <li>Соревновательные очки между людьми, в том числе для детей.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Если когда-нибудь появится учебный режим для несовершеннолетних, спецификация ограничивает его акустической обратной связью: без рейтингов и публичных таблиц. Шкала калибруется внутри одного голоса и одной записи.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Карта идей">
+    <p class="kicker">Продукт · 33 идеи</p>
+    <h2>Польза начинается без нейросети</h2>
+    <div class="content cols cols-5">
+      <div class="card"><h3>1. Слух записи</h3><p>Активность голоса, пригодность файла, отделение от минуса.</p></div>
+      <div class="card"><h3>2. Высота и ноты</h3><p>Контур F0, имена нот, лад, строй, знак систематической ошибки.</p></div>
+      <div class="card"><h3>3. Приёмы</h3><p>Вибрато, прямой тон, подъезд, спад, короткие украшения.</p></div>
+      <div class="card"><h3>4. Фраза</h3><p>Сетка если она есть, дыхание, атака, форма динамики.</p></div>
+      <div class="card"><h3>5. Тембр</h3><p>Регистр внутри сессии, переход, признак напряжения, диапазон.</p></div>
+    </div>
+    <p class="small" style="margin-top:14px">Слои 1–3 дают разбор на чистом вокале. Тембр, MIDI и минус подключаются после того, как высота и ноты уже стабильны. Языковая модель в этот порядок не входит.</p>
+    <p class="notes">В спецификации идеи пронумерованы с 1 по 33. На слайде они сжаты в пять слоёв. История сессий хранит диапазон, медианную ошибку и долю стабильных нот по неделям, без публичного рейтинга.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Высота и строй">
+    <p class="kicker">Продукт</p>
+    <h2>От кадра частоты к музыкальной цели</h2>
+    <div class="content cols cols-2">
+      <div>
+        <div class="rule"><div class="n">01</div><div><b>Контур F0</b><span>Частота и уверенность на каждом кадре озвученного голоса. Кадр вне голоса пустой.</span></div></div>
+        <div class="rule"><div class="n">02</div><div><b>Нота</b><span>Участок около одного центра: начало, конец, медиана, разброс, роль.</span></div></div>
+        <div class="rule"><div class="n">03</div><div><b>Имя</b><span>Например A4, 440 Гц, MIDI 69, отклонение в центах от равномерной темперации.</span></div></div>
+        <div class="rule"><div class="n">04</div><div><b>Лад</b><span>Тоника и мажор или минор по устойчивым нотам. Человек может заменить угаданное.</span></div></div>
+      </div>
+      <div>
+        <div class="rule"><div class="n">05</div><div><b>Строй без нот</b><span>Цель — ближайшая ступень лада. При неизвестном ладе цель хроматическая.</span></div></div>
+        <div class="rule"><div class="n">06</div><div><b>Строй с эталоном</b><span>Цель — высота MIDI. Лишняя и пропущенная нота — отдельные события, не «сто центов мимо».</span></div></div>
+        <div class="rule"><div class="n">07</div><div><b>Систематический знак</b><span>Медиана ошибки от +15 центов и тот же знак у двух третей опорных нот дают bias sharp или flat.</span></div></div>
+        <div class="rule"><div class="n">08</div><div><b>Тип хода</b><span>Один и тот же интервал, ошибающийся трижды и больше, становится замечанием о ходе, а не списком нот.</span></div></div>
+      </div>
+    </div>
+    <p class="notes">Цент — сотая полутона. Перевод в непрерывный MIDI: 69 + 12·log2(f/440). Мелодический и гармонический минор в первой версии не различаются. Если терция плавает между малой и большой, лад остаётся unknown, и терция не объявляется ошибкой.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Приём и ошибка">
+    <p class="kicker">Продукт</p>
+    <h2>Край вибрато не считается фальшью</h2>
+    <div class="content cols cols-2">
+      <div>
+        <svg viewBox="0 0 520 210" width="100%" height="210" role="img" aria-label="Две схемы высоты: вибрато вокруг цели и ровный уход вверх">
+          <text x="0" y="16" fill="#a39b8c" font-size="13" font-family="Segoe UI, sans-serif">Вибрато: ось на цели</text>
+          <line x1="0" y1="70" x2="240" y2="70" stroke="#6f685c" stroke-dasharray="3 4"/>
+          <polyline fill="none" stroke="#8eacc4" stroke-width="2"
+            points="0,70 16,48 32,70 48,92 64,70 80,48 96,70 112,92 128,70 144,48 160,70 176,92 192,70 208,48 224,70 240,70"/>
+          <text x="0" y="118" fill="#f4f0e6" font-size="13" font-family="Segoe UI, sans-serif">В строй идёт ось</text>
+          <text x="270" y="16" fill="#a39b8c" font-size="13" font-family="Segoe UI, sans-serif">Ровный уход вверх</text>
+          <line x1="270" y1="70" x2="510" y2="70" stroke="#6f685c" stroke-dasharray="3 4"/>
+          <line x1="270" y1="40" x2="510" y2="40" stroke="#e0b36a" stroke-width="2"/>
+          <text x="270" y="118" fill="#f4f0e6" font-size="13" font-family="Segoe UI, sans-serif">В строй идёт сама полка</text>
+          <text x="0" y="168" fill="#a39b8c" font-size="14" font-family="Segoe UI, sans-serif">Колебание 4,2–7,8 Гц с регулярностью от 0,55 — вибрато.</text>
+          <text x="0" y="190" fill="#a39b8c" font-size="14" font-family="Segoe UI, sans-serif">Полка в середине ноты без периода — интонация.</text>
+        </svg>
+      </div>
+      <div>
+        <div class="rule"><div class="n">A</div><div><b>Регулярное колебание</b><span>Вибрато. Центр ноты пересчитывается по оси.</span></div></div>
+        <div class="rule"><div class="n">B</div><div><b>Короткий жест у границы</b><span>Подъезд в первые 120 мс или спад в последние 150 мс. Штраф зависит от профиля.</span></div></div>
+        <div class="rule"><div class="n">C</div><div><b>Середина без периода</b><span>Интонационная ошибка или неустойчивость, если вибрато не признано.</span></div></div>
+        <p class="small" style="margin-top:12px">Нота короче 90 мс — украшение: она видна на ленте и почти не влияет на индекс. Прямой тон в попе и фолке остаётся допустимым.</p>
+      </div>
+    </div>
+    <p class="notes">Вибрато признаётся на опорной ноте от 280 мс, если оно покрывает не меньше 45% длины, частота внутри 4,2–7,8 Гц и регулярность не ниже 0,55. Сглаживающий фильтр по высоте запрещён до этого измерения, иначе приём сотрётся раньше, чем его успеют узнать.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Фраза и тембр">
+    <p class="kicker">Продукт</p>
+    <h2>Фраза, регистр и признак напряжения</h2>
+    <div class="content cols cols-3">
+      <div class="card">
+        <h3>Фраза</h3>
+        <p>Новая фраза после паузы или вдоха длиннее 180 мс. Дыхание не получает ноту и не входит в строй. Форма динамики: flat, crescendo, diminuendo, swell, broken. Провал — падение больше 6 дБ дольше 150 мс.</p>
+      </div>
+      <div class="card">
+        <h3>Регистр</h3>
+        <p>Грудной, смешанный, головной или uncertain. Сравнение идёт с другими фразами этого певца в этой сессии. Универсальной ноты, с которой «начинается головной», нет.</p>
+      </div>
+      <div class="card">
+        <h3>Напряжение</h3>
+        <p>Код tone.strain_cue: верхняя треть диапазона сессии, HNR ниже своей медианы, спектр площе, динамика не растёт. Текст говорит об акустике относительно своего среднего.</p>
+      </div>
+    </div>
+    <p class="small" style="margin-top:14px">Переход register.bridge — две соседние опорные ноты в пределах терции со сменой метки регистра и провалом HNR либо скачком высоты больше 80 центов короче 40 мс. Сетка ритма на первой версии берётся из клика или MIDI. Угадывание темпа по минусу выпуск не блокирует.</p>
+    <p class="notes">Ровная громкость на длинной фразе может стать второстепенным замечанием в классике и эстраде. В рок-профиле сама по себе она замечанием не становится. Умеренный шум в роке тоже не снижает оценку: хрип там может быть краской. При шумной записи или сомнительном разделении тембр пишет числа, но не поднимается до главного замечания.</p>
+  </section>
+
+  <section class="slide" data-part="Продукт" data-title="Что отложено">
+    <p class="kicker">Продукт</p>
+    <h2>Четыре идеи сознательно отложены</h2>
+    <div class="content">
+      <table>
+        <thead><tr><th>Идея</th><th>Почему она не в первой версии</th></tr></thead>
+        <tbody>
+          <tr><td>Распознавание слов и дикция</td><td>Отдельный речевой контур. Для строя он не нужен.</td></tr>
+          <tr><td>Похожесть на эталонного певца</td><td>Легко превращается в имитацию тембра.</td></tr>
+          <tr><td>Ярлык эмоции</td><td>Динамика и вибрато описываются как измерения. Ярлык «грустно» слишком легко ошибается.</td></tr>
+          <tr><td>Очки между людьми</td><td>Индекс означает «внутри допуска этой записи», а не место в рейтинге.</td></tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-top:18px">Языковая модель тоже вне очередей A и B. Если свободный текст появится позже, модель получает только JSON фактов и цитирует код замечания и таймкод. Число, которого нет во входе, на экран не выходит.</p>
+    </div>
+    <p class="notes">Это принципиальные отказы, не список «когда-нибудь сделаем». Карта упражнения — тип упражнения, привязанный к такту, — в каталоге идей есть, но она опирается на уже выбранное главное замечание и не требует отдельной модели.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Конвейер">
+    <p class="kicker">Устройство</p>
+    <h2>Один документ, блоки дописывают поля</h2>
+    <div class="content">
+      <div class="pipe" aria-label="Основная цепочка анализа">
+        <div class="step"><em>вход</em>Файл или микрофон</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>ingest</em>Приём и пригодность</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>separate</em>Голос</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>activity</em>Активность</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>pitch</em>Высота</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>segment</em>Ноты</div>
+      </div>
+      <div class="pipe" style="margin-top:14px">
+        <div class="step"><em>key + intonation</em>Лад и строй</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>dynamics</em>Динамика</div>
+        <span class="arrow">+</span>
+        <div class="step"><em>timbre</em>Тембр и регистр</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>summarize</em>Сводка</div>
+        <span class="arrow">→</span>
+        <div class="step"><em>report</em>Отчёт и таймлайн</div>
+      </div>
+      <div class="cols cols-3" style="margin-top:18px">
+        <div class="card"><h3>Минимальный прогон</h3><p>Приём, активность, высота, ноты, строй, три замечания. Разделение и тембр выключаются.</p></div>
+        <div class="card"><h3>Сигнал</h3><p>Моно float32, 22050 Гц. Шаг кадра 256 сэмплов, около 11,6 мс. Исходник не перезаписывается.</p></div>
+        <div class="card"><h3>Отказ на входе</h3><p>Файл не декодируется, короче 0,4 с или длиннее 10 минут — разбор не начинается, в отчёте одна причина.</p></div>
+      </div>
+    </div>
+    <p class="notes">Блоки не рисуют интерфейс и не выбирают слова. Они пишут в общий документ Analysis. Скрытого глобального состояния нет. Если после разделения вокальная энергия почти нулевая, разбор останавливается: голос в записи не найден.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Профили допуска">
+    <p class="kicker">Устройство · стартовые пороги</p>
+    <h2>Профиль — таблица чисел, не другой алгоритм</h2>
+    <div class="content">
+      <table>
+        <thead>
+          <tr>
+            <th>Параметр</th>
+            <th class="num">Классика</th>
+            <th class="num">Поп</th>
+            <th class="num">Джаз / блюз</th>
+            <th class="num">Рок</th>
+            <th class="num">Строго</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Середина ноты, «хорошо»</td><td class="num">≤ 20¢</td><td class="num">≤ 25¢</td><td class="num">≤ 35¢</td><td class="num">≤ 30¢</td><td class="num">≤ 15¢</td></tr>
+          <tr><td>Середина ноты, «мимо»</td><td class="num">&gt; 45¢</td><td class="num">&gt; 50¢</td><td class="num">&gt; 70¢</td><td class="num">&gt; 55¢</td><td class="num">&gt; 35¢</td></tr>
+          <tr><td>Подъезд без штрафа</td><td class="num">≤ 150 мс</td><td class="num">≤ 120 мс</td><td class="num">≤ 250 мс</td><td class="num">≤ 100 мс</td><td class="num">≤ 60 мс</td></tr>
+          <tr><td>Вибрато ожидается</td><td class="num">от 400 мс</td><td class="num">нет</td><td class="num">нет</td><td class="num">нет</td><td class="num">как эталон</td></tr>
+          <tr><td>Обычный размах вибрато</td><td class="num">30–80¢</td><td class="num">15–60¢</td><td class="num">20–90¢</td><td class="num">10–50¢</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-top:12px">Общее для всех профилей: признанное вибрато не штрафуется; кадр с уверенностью F0 ниже 0,45 не входит в центр; украшения короче 90 мс почти не влияют на индекс. Пороги стартовые, их двигает размеченный набор.</p>
+    </div>
+    <p class="notes">Между «хорошо» и «мимо» статус edge. Статус expressive ставится, когда есть признанное вибрато или разрешённый подъезд, а ось при этом уже в допуске «хорошо». Пользовательский профиль хранит те же поля.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Как режется нота">
+    <p class="kicker">Устройство · segment и pitch</p>
+    <h2>80 центов шире вибрато и уже полутона</h2>
+    <div class="content cols cols-2">
+      <div>
+        <div class="rule"><div class="n">1</div><div><b>Трекер</b><span>pYIN, поиск 70–1000 Гц: от басового E2 до сопранового C6 с запасом.</span></div></div>
+        <div class="rule"><div class="n">2</div><div><b>Запасной оценщик</b><span>Только если дольше 200 мс уверенность ниже 0,4 при живой энергии. В контуре пометка fallback.</span></div></div>
+        <div class="rule"><div class="n">3</div><div><b>Октава</b><span>Одиночный кадр около 1200 центов от обоих соседей притягивается назад. Серия длиннее 120 мс сохраняется: это может быть скачок.</span></div></div>
+        <div class="rule"><div class="n">4</div><div><b>Новая нота</b><span>Уход больше 80 центов дольше 70 мс, либо пауза голоса дольше 50 мс.</span></div></div>
+      </div>
+      <div>
+        <div class="rule"><div class="n">5</div><div><b>Центр</b><span>Медиана внутреннего участка, без краёв атаки и затухания. После вибрато центр заменяется осью.</span></div></div>
+        <div class="rule"><div class="n">6</div><div><b>Флаги</b><span>Портаменто — монотонный уход больше 150 центов. Scoop — первые 120 мс. Fall — последние 150 мс вниз больше чем на 40 центов.</span></div></div>
+        <div class="rule"><div class="n">7</div><div><b>Роли</b><span>Короче 90 мс — ornament. Остальные устойчивые — pillar. Ползущая нота — slide.</span></div></div>
+        <div class="rule"><div class="n">8</div><div><b>Пустой разбор</b><span>Нет озвученного участка длиннее 150 мс — нот нет, отчёт пишет, что пения не обнаружено.</span></div></div>
+      </div>
+    </div>
+    <p class="notes">Граница 80 центов выбрана потому, что обычное вибрато часто остаётся в пределах ±30–70 центов вокруг оси и не обязано разом выскочить за 80 от медианы. Смена ступени, полутон которой равен 100 центам, ноту разрезает.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Модули">
+    <p class="kicker">Устройство · контракт</p>
+    <h2>Пятнадцать модулей и одна схема</h2>
+    <div class="content mods">
+      <div class="mod"><b>ingest</b><span>Декодирование, клиппинг, тихий сигнал, шум, флаг смеси.</span></div>
+      <div class="mod"><b>separate</b><span>Вокал из микса в режиме auto, on или off.</span></div>
+      <div class="mod"><b>activity</b><span>Тишина, вдох, голос, шум. Вдох без ноты.</span></div>
+      <div class="mod"><b>pitch</b><span>Кадры F0 и уверенность. Один контур на выходе.</span></div>
+      <div class="mod"><b>segment</b><span>Ноты, роли, scoop, fall, portamento.</span></div>
+      <div class="mod"><b>vibrato</b><span>Частота, размах, регулярность, покрытие, ось.</span></div>
+      <div class="mod"><b>key</b><span>Тоника, лад, уверенность. Ручная тональность заменяет оценку.</span></div>
+      <div class="mod"><b>intonation</b><span>Статусы in, edge, out, expressive, extra, missing.</span></div>
+      <div class="mod"><b>timing</b><span>Фразы. Сетка — только клик или MIDI.</span></div>
+      <div class="mod"><b>dynamics</b><span>Огибающая 100 мс и форма фразы.</span></div>
+      <div class="mod"><b>timbre</b><span>Форманты, регистр, strain_cue, bridge.</span></div>
+      <div class="mod"><b>summarize</b><span>Шаблонные замечания и выбор главного.</span></div>
+      <div class="mod"><b>compare</b><span>Два разбора одного материала по показателям.</span></div>
+      <div class="mod"><b>report</b><span>Резюме, таймлайн, оговорки о надёжности.</span></div>
+      <div class="mod"><b>sessions</b><span>Папка на машине: звук и JSON удаляются вместе.</span></div>
+    </div>
+    <p class="notes">Поля необязательных блоков в JSON отсутствуют, а не заполняются нулями: ноль вибрато не должен читаться как «вибрато не считали». Версия документа — 0.1. Сетевого профиля на первой очереди нет.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Выбор главного">
+    <p class="kicker">Устройство · summarize</p>
+    <h2>Одно главное замечание из трёх</h2>
+    <div class="content cols cols-2">
+      <div>
+        <p style="font-size:18px;line-height:1.4">Штраф кандидата складывается из выхода за допуск, числа затронутых опорных нот и уверенности измерения. Берётся максимум.</p>
+        <div class="rule" style="margin-top:12px"><div class="n">1</div><div><b>Ничья</b><span>Интонация, затем переход, затем динамика, затем тембр.</span></div></div>
+        <div class="rule"><div class="n">2</div><div><b>Информация</b><span>«Лад угадан как минор» и «вибрато 5,6 Гц» за главное место не спорят.</span></div></div>
+        <div class="rule"><div class="n">3</div><div><b>Шаблон</b><span>Нельзя вставить число, которого нет в facts. Факта не хватает — замечание отбрасывается.</span></div></div>
+      </div>
+      <div class="card">
+        <h3>Резюме на экране</h3>
+        <ul>
+          <li>Что измерено: лад, диапазон, число фраз.</li>
+          <li>Главное замечание с таймкодом.</li>
+          <li>Что уже в допуске.</li>
+          <li>Дальше не больше двух второстепенных пунктов.</li>
+          <li>Полный список остаётся в подробном слое.</li>
+          <li>Клиппинг, шум и неразделённый минус стоят выше оценки.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Сравнение дублей запрещает фразу «второй дубль лучше» без показателя. Один проход может быть чище по оси нот и беднее по динамике. Записи выравниваются по началу первой опорной ноты, и только после явного подтверждения, что материал один.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Коды замечаний">
+    <p class="kicker">Устройство · словарь сводки</p>
+    <h2>Код замечания уже зафиксирован</h2>
+    <div class="content">
+      <table>
+        <thead><tr><th>Код</th><th>Когда возникает</th><th>Смысл</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">pitch.bias.sharp / flat</td><td>Медиана от 15 центов, знак устойчив</td><td>Систематически выше или ниже</td></tr>
+          <tr><td class="mono">pitch.interval.ascending</td><td>Один тип хода ошибается ≥ 3 раз</td><td>Разъезжается конкретный интервал</td></tr>
+          <tr><td class="mono">pitch.unstable</td><td>Нет вибрато, середина гуляет</td><td>Качается без периода</td></tr>
+          <tr><td class="mono">vibrato.wide / uneven</td><td>Размах вне коридора или плавает скорость</td><td>Вибрато шире или рваное</td></tr>
+          <tr><td class="mono">attack.scoop_long</td><td>Подъезд длиннее допуска профиля</td><td>Атака слишком долго едет к ноте</td></tr>
+          <tr><td class="mono">phrase.flat</td><td>Длинная фраза без рисунка</td><td>Мало динамики</td></tr>
+          <tr><td class="mono">register.bridge</td><td>Смена регистра с обрывом</td><td>Вероятный переход</td></tr>
+          <tr><td class="mono">tone.strain_cue</td><td>Шум и плоский спектр наверху</td><td>Акустический признак, не диагноз</td></tr>
+          <tr><td class="mono">quality.unreliable_mix</td><td>Минус не отделён</td><td>Часть метрик под сомнением</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="notes">В таблице спецификации есть ещё take.pitch_better: в сравнении дублей этот проход ровнее по оси нот. Код strain_cue никогда не бывает единственным основанием для фразы «вы поёте неправильно».</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Индекс">
+    <p class="kicker">Устройство · шкала 0–100</p>
+    <h2>100 значит «внутри допуска», не «красиво»</h2>
+    <div class="content cols cols-2">
+      <div class="bars" aria-label="Веса общего индекса">
+        <div class="bar-row"><span>Строй</span><div class="track"><i style="width:45%"></i></div><b>0,45</b></div>
+        <div class="bar-row"><span>Устойчивость</span><div class="track"><i style="width:25%"></i></div><b>0,25</b></div>
+        <div class="bar-row"><span>Ровность приёма</span><div class="track"><i style="width:15%"></i></div><b>0,15</b></div>
+        <div class="bar-row"><span>Фраза</span><div class="track"><i style="width:15%"></i></div><b>0,15</b></div>
+      </div>
+      <div>
+        <div class="rule"><div class="n">С</div><div><b>Строй</b><span>Доля опорных нот со статусом in или expressive, вес — длительность.</span></div></div>
+        <div class="rule"><div class="n">У</div><div><b>Устойчивость</b><span>Обратная величина медианного разброса середины.</span></div></div>
+        <div class="rule"><div class="n">П</div><div><b>Ровность приёма</b><span>Вибрато и атаки либо в коридоре, либо их нет там, где профиль их не ждёт.</span></div></div>
+        <div class="rule"><div class="n">Ф</div><div><b>Фраза</b><span>Форма не broken и нет обрыва высоты в последней трети.</span></div></div>
+      </div>
+    </div>
+    <p class="small" style="margin-top:8px">Веса лежат в профиле. Индекс скрыт, если опорных нот меньше четырёх: на экране остаются графики, без оценки «за песню». Высокий индекс на красивой записи приёмкой не считается.</p>
+    <p class="notes">Числа 86, 78, 80, 84 и индекс 83 в примере JSON спецификации иллюстрируют форму документа, а не измерение вымышленной фразы. На слайдах эти числа как результат разбора не используются.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Проход фразы">
+    <p class="kicker">Устройство · вымышленные 9 секунд, профиль «поп»</p>
+    <h2>Три квинты становятся главным, не став «мимо»</h2>
+    <div class="content cols cols-2">
+      <div>
+        <svg viewBox="0 0 520 250" width="100%" height="230" role="img" aria-label="Ошибки трёх восходящих квинт: 32, 41 и 38 центов. Порог хорошо 25, порог мимо 50.">
+          <line x1="40" y1="20" x2="40" y2="200" stroke="#2c2923"/>
+          <line x1="40" y1="200" x2="500" y2="200" stroke="#2c2923"/>
+          <line x1="40" y1="129" x2="500" y2="129" stroke="#9cbaa4" stroke-dasharray="4 4"/>
+          <line x1="40" y1="57" x2="500" y2="57" stroke="#d4897a" stroke-dasharray="4 4"/>
+          <text x="48" y="124" fill="#9cbaa4" font-size="12" font-family="Segoe UI, sans-serif">хорошо ≤ 25¢</text>
+          <text x="48" y="52" fill="#d4897a" font-size="12" font-family="Segoe UI, sans-serif">мимо &gt; 50¢</text>
+          <rect x="90" y="109" width="70" height="91" fill="#e0b36a"/>
+          <rect x="210" y="83" width="70" height="117" fill="#e0b36a"/>
+          <rect x="330" y="92" width="70" height="108" fill="#e0b36a"/>
+          <text x="104" y="222" fill="#f4f0e6" font-size="13" font-family="Segoe UI, sans-serif">+32</text>
+          <text x="224" y="222" fill="#f4f0e6" font-size="13" font-family="Segoe UI, sans-serif">+41</text>
+          <text x="344" y="222" fill="#f4f0e6" font-size="13" font-family="Segoe UI, sans-serif">+38</text>
+          <text x="40" y="246" fill="#a39b8c" font-size="12" font-family="Segoe UI, sans-serif">Восходящие квинты к E5, центы. Все три в полосе edge.</text>
+        </svg>
+      </div>
+      <div>
+        <ul class="plain">
+          <li><strong>E4.</strong> Вибрато 5,4 Гц, ±35 центов. Размах внутри поп-коридора 15–60. В строй идёт ось.</li>
+          <li><strong>A4.</strong> Подъезд короче 120 мс, ось внутри 25 центов. Статус expressive.</li>
+          <li><strong>Главное.</strong> Код pitch.interval.ascending: медиана +38 центов, три повтора. Ни одна квинта не перешла 50.</li>
+          <li><strong>Тембр.</strong> Верх чуть шумнее медианы, порог напряжения не достигнут, замечание не создаётся.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Условие прохода из спецификации: голос без минуса, пик −6 dBFS, лад A minor угадан. 11 опорных нот и 2 украшения короче 90 мс. Один октавный кадр на 3,9 с притянут к соседям. Первая фраза формы swell, контраст 7 дБ. Индекс показывается, потому что опорных нот больше четырёх. Его величина в спецификации не вычислена: зафиксированы классы решений. Звука этого фрагмента не существует.</p>
+  </section>
+
+  <section class="slide" data-part="Устройство" data-title="Экран">
+    <p class="kicker">Устройство · один экран</p>
+    <h2>Замечание ведёт к звуку</h2>
+    <div class="content mock">
+      <div class="card" style="padding:10px 12px">
+        <p><span class="pill">ля минор · угадан</span> &nbsp; 11 опорных нот &nbsp; <span class="muted">индекс на экране есть, потому что опорных больше четырёх; само число этот проход не считает</span></p>
+        <p style="margin-top:6px">Главное: восходящая квинта трижды выше цели, медиана +38 центов. Середина остальных опорных нот в допуске поп-профиля.</p>
+      </div>
+      <div class="lane" aria-hidden="true">
+        <div class="note">A3<br>in</div>
+        <div class="note mid">C4<br>in</div>
+        <div class="note mid expr">E4<br>vibrato</div>
+        <div class="note hi expr">A4<br>scoop</div>
+        <div class="note hi edge">E5<br>+32</div>
+        <div class="note hi edge">E5<br>+41</div>
+        <div class="note hi edge">E5<br>+38</div>
+      </div>
+      <div class="cols cols-3">
+        <div class="card"><h3>Лента</h3><p>Цвет плюс подпись in, edge, out, expressive. Клик по замечанию включает звук с запасом 0,3 с.</p></div>
+        <div class="card"><h3>Центы</h3><p>Ноль — цель текущей ноты. Вибрато рисуется вокруг нуля. Ненадёжный кадр — разрыв линии.</p></div>
+        <div class="card"><h3>Клавиши</h3><p>Пробел — слушать. Стрелки — соседняя нота. Скобки — границы выбранного замечания.</p></div>
+      </div>
+    </div>
+    <p class="notes">Лента на слайде схематическая: спецификация не размечает все 11 опорных нот поимённо, она фиксирует решения по E4, A4 и трём квинтам. Полоса надёжности пустая, потому что в этом проходе клиппинга, шума и минуса нет. Отдельного режима педагога нет: тот же экран плюс экспорт JSON.</p>
+  </section>
+
+  <section class="slide" data-part="План" data-title="Очереди">
+    <p class="kicker">План</p>
+    <h2>Пять очередей, продукт в первых трёх</h2>
+    <div class="content">
+      <table>
+        <thead><tr><th>Очередь</th><th>Что появляется</th><th>Приёмка</th></tr></thead>
+        <tbody>
+          <tr><td><strong>A · слух</strong></td><td>Приём, активность, высота, ноты, лента без оценочных слов</td><td>Имена опорных нот на 90% уверенной разметки. Медиана границ не хуже 80 мс. На ровном тоне нет октавных скачков</td></tr>
+          <tr><td><strong>B · строй</strong></td><td>Лад, ручная тональность, статусы, профили «поп» и «строго», шаблоны</td><td>Вибрато с верной осью не получает out. Сдвиг фразы на +40 центов даёт bias.sharp</td></tr>
+          <tr><td><strong>C · приёмы</strong></td><td>Вибрато, атаки, фразы, динамика, сравнение дублей</td><td>Вымышленный проход воспроизводится теми же классами решений</td></tr>
+          <tr><td><strong>D · тембр</strong></td><td>Форманты, регистр, напряжение, MIDI</td><td>Тихий чистый верх молчит. Лишняя нота эталона — extra, не сто центов</td></tr>
+          <tr><td><strong>E · минус и живой звук</strong></td><td>Разделение по флагу смеси, короткое упражнение</td><td>Ноты не следуют за гитарой. Ориентир задержки упражнения — до 150 мс сверх окна анализа</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="notes">Следующая очередь не начинается, пока приёмка предыдущей не выполнена. D и E расширяют продукт, но не чинят базовый слух. Спорные места разметки помечаются unclear и в процент согласия не идут.</p>
+  </section>
+
+  <section class="slide" data-part="План" data-title="Приёмка">
+    <p class="kicker">План</p>
+    <h2>Проверяются решения, не красота графика</h2>
+    <div class="content cols cols-2">
+      <div class="card">
+        <h3>Набор до кода оценок</h3>
+        <ul>
+          <li>Ровные тоны A3, A4, A5.</li>
+          <li>Гамма вверх и вниз.</li>
+          <li>Фраза с вибрато и фраза прямым тоном.</li>
+          <li>Та же фраза, сдвинутая вверх примерно на четверть тона.</li>
+          <li>Фраза, где портится один интервал.</li>
+          <li>Два дубля: похожий строй, разная динамика.</li>
+          <li>Чистый голос и тот же голос с гитарой.</li>
+          <li>Тишина, речь, смех, клиппинг, очень тихая запись.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="rule"><div class="n">1</div><div><b>Слух</b><span>Человек отмечает фразы, имена опорных нот и ярлык: вибрато, мимо или переход.</span></div></div>
+        <div class="rule"><div class="n">2</div><div><b>Синтетика</b><span>Синус с заданным вибрато и сдвигом в центах ловит регрессию. Живой голос он не заменяет.</span></div></div>
+        <div class="rule"><div class="n">3</div><div><b>Очередь A</b><span>90% имён на уверенной разметке, медиана границ ≤ 80 мс.</span></div></div>
+        <div class="rule"><div class="n">4</div><div><b>Очередь B</b><span>Знак искусственного сдвига угадан всегда. Вибрато с верной осью в попе не становится out.</span></div></div>
+      </div>
+    </div>
+    <p class="notes">Приёмка очереди B формулируется так: на записи с известным искусственным сдвигом знак систематической ошибки угадан всегда. Высокий общий индекс на красивой песне приёмкой не является: пороги можно подкрутить, ничего не поняв про запись.</p>
+  </section>
+
+  <section class="slide" data-part="План" data-title="Риски">
+    <p class="kicker">План</p>
+    <h2>Где разбор начинает врать</h2>
+    <div class="content cols cols-2">
+      <table>
+        <thead><tr><th>Риск</th><th>Ограничение в спецификации</th></tr></thead>
+        <tbody>
+          <tr><td>Всё, что не синусоида, объявляется ошибкой</td><td>Профили, ось вибрато, статус expressive</td></tr>
+          <tr><td>Ложный зажим из-за микрофона</td><td>Тембр не главный при шуме и сомнительном разделении</td></tr>
+          <tr><td>Чужая норма регистра</td><td>Сравнение внутри сессии, иначе uncertain</td></tr>
+          <tr><td>Перепутанный лад</td><td>Низкая уверенность → unknown и хроматическая цель</td></tr>
+          <tr><td>Минус уехал в мелодию</td><td>Разделение или флаг unreliable_mix</td></tr>
+          <tr><td>Модель додумала центы</td><td>Шаблоны. Модель вне критического пути</td></tr>
+        </tbody>
+      </table>
+      <div class="card">
+        <h3>Открыто и не притворяется решённым</h3>
+        <ul>
+          <li>Пороги профилей стартовые.</li>
+          <li>Порог украшения 90 мс может зависеть от темпа.</li>
+          <li>Гармонический минор отдельным ладом не выделен.</li>
+          <li>Штраф пропущенной ноты эталона в индекс ещё не введён. Пропуск — событие missing, не центы.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Ещё два ограничения из таблицы спецификации: слишком много советов режется потолком резюме, а сравнение разных песен как один прогресс не включается само. История хранит показатели, сравнение дублей требует подтверждения.</p>
+  </section>
+
+  <section class="slide" data-part="План" data-title="Порядок работ">
+    <p class="kicker">План · когда появится решение писать код</p>
+    <h2>Сначала контракт, потом экран</h2>
+    <div class="content cols cols-2">
+      <div>
+        <div class="rule"><div class="n">1</div><div><b>JSON Schema 0.1</b><span>Пустой прогон пишет quality и ещё не пишет ноты.</span></div></div>
+        <div class="rule"><div class="n">2</div><div><b>Приём и активность</b><span>На тишине и на речи нот нет.</span></div></div>
+        <div class="rule"><div class="n">3</div><div><b>Высота и ноты</b><span>Сдать очередь A.</span></div></div>
+        <div class="rule"><div class="n">4</div><div><b>Лад, интонация, два профиля</b><span>Сдать очередь B на сдвиге и на вибрато.</span></div></div>
+        <div class="rule"><div class="n">5</div><div><b>Приёмы и сравнение</b><span>Сдать очередь C на классах решений из прохода фразы.</span></div></div>
+        <div class="rule"><div class="n">6</div><div><b>Тембр, MIDI, разделение</b><span>Только после этого.</span></div></div>
+      </div>
+      <div class="card">
+        <h3>Стек, если собирать</h3>
+        <ul>
+          <li>Python 3.12, soundfile, librosa.pyin.</li>
+          <li>Разделение класса Demucs выключено, пока нет флага смеси.</li>
+          <li>Локальное веб-окно читает готовый JSON и само центы не пересчитывает.</li>
+          <li>Один разбор за раз. Папка сессии: исходник и analysis.json.</li>
+          <li>Нейросеть высоты — запасной оценщик на спорных участках, не критический путь.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="notes">Таймлайн можно поднять уже на очереди A по статическому JSON, чтобы слушать разметку ухом, пока формулы ещё меняются. Формулы живут в анализе. Экран их не дублирует.</p>
+  </section>
+
+  <section class="slide" data-part="План" data-title="Итог">
+    <p class="kicker">Итог</p>
+    <h2>Интеллект здесь — в правилах, которые уже записаны</h2>
+    <div class="content end-grid">
+      <div>
+        <div class="rule"><div class="n">1</div><div><b>Вибрато и подъезд</b><span>Не путаются с фальшью, если ось ноты в допуске профиля.</span></div></div>
+        <div class="rule"><div class="n">2</div><div><b>Систематический ход</b><span>Важнее одиночной ноты, даже если каждая квинта ещё в полосе edge.</span></div></div>
+        <div class="rule"><div class="n">3</div><div><b>Лад можно оспорить</b><span>При низкой уверенности цель становится хроматической.</span></div></div>
+        <div class="rule"><div class="n">4</div><div><b>Тембр молчит на грязной записи</b><span>И не ставит медицинский вывод на чистой.</span></div></div>
+        <div class="rule"><div class="n">5</div><div><b>Первый код</b><span>Доказывает очереди A и B на размеченных фразах.</span></div></div>
+      </div>
+      <div class="card">
+        <h3>Документы</h3>
+        <p>Спецификация: <a class="link" href="vocal-analyzer.md">vocal-analyzer.md</a></p>
+        <p style="margin-top:10px">Эта презентация её не расширяет. Пороги, коды, веса индекса и очереди совпадают с файлом спецификации.</p>
+        <p style="margin-top:10px" class="small">Листание: стрелки, пробел, Home и End. Содержание — клавиша I. Заметки докладчика — N. На весь экран — F.</p>
+      </div>
+    </div>
+    <p class="notes">Закрывая, можно сказать так: Voxa — локальный разбор пения по конвейеру от пригодности записи до короткого замечания. Общей оценки за красоту в продукте нет. Если реализацию начинать, она начинается со схемы JSON и очередей A и B.</p>
+  </section>
+
+  <div id="toc" aria-label="Содержание">
+    <h2>Содержание</h2>
+    <div class="toc-list" id="toc-list"></div>
+  </div>
+  <div id="notes" aria-live="polite"><p id="notetext"></p></div>
+
+  <footer class="chrome">
+    <button type="button" id="prev">Назад</button>
+    <button type="button" id="next">Дальше</button>
+    <span class="count" id="count">01 / 22</span>
+    <span class="hint">I содержание · N заметки · F экран</span>
+    <span class="spacer"></span>
+    <button type="button" id="open-toc">Содержание</button>
+    <button type="button" id="open-notes">Заметки</button>
+  </footer>
+</div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var i = 0;
+  var frame = document.getElementById("frame");
+  var toc = document.getElementById("toc");
+  var notes = document.getElementById("notes");
+  var list = document.getElementById("toc-list");
+  var lastPart = "";
+
+  slides.forEach(function (sl, n) {
+    var part = sl.getAttribute("data-part");
+    if (part !== lastPart) {
+      var label = document.createElement("div");
+      label.className = "toc-part";
+      label.textContent = part;
+      label.style.gridColumn = "1 / -1";
+      list.appendChild(label);
+      lastPart = part;
+    }
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = String(n + 1).padStart(2, "0") + "  " + sl.getAttribute("data-title");
+    b.addEventListener("click", function () { go(n); closeToc(); });
+    list.appendChild(b);
+  });
+
+  function fit() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    frame.style.transform = "translate(-50%, -50%) scale(" + s + ")";
+  }
+
+  function render() {
+    slides.forEach(function (sl, n) { sl.classList.toggle("on", n === i); });
+    document.getElementById("count").textContent =
+      String(i + 1).padStart(2, "0") + "  /  " + String(slides.length).padStart(2, "0");
+    document.getElementById("bar").style.width = ((i + 1) / slides.length * 100) + "%";
+    var src = slides[i].querySelector(".notes");
+    document.getElementById("notetext").textContent = src ? src.textContent.trim() : "";
+    Array.prototype.forEach.call(list.querySelectorAll("button"), function (b, n) {
+      b.classList.toggle("here", n === i);
+    });
+    if (location.hash !== "#" + (i + 1)) {
+      history.replaceState(null, "", "#" + (i + 1));
+    }
+  }
+
+  function go(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    render();
+  }
+  function closeToc() { toc.classList.remove("open"); }
+  function closeNotes() { notes.classList.remove("open"); }
+
+  document.getElementById("prev").addEventListener("click", function () { go(i - 1); });
+  document.getElementById("next").addEventListener("click", function () { go(i + 1); });
+  document.getElementById("open-toc").addEventListener("click", function () {
+    closeNotes();
+    toc.classList.toggle("open");
+  });
+  document.getElementById("open-notes").addEventListener("click", function () {
+    closeToc();
+    notes.classList.toggle("open");
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var key = e.key;
+    if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown" || key === " ") {
+      e.preventDefault();
+      closeToc();
+      go(i + 1);
+    } else if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp") {
+      e.preventDefault();
+      closeToc();
+      go(i - 1);
+    } else if (key === "Home") {
+      e.preventDefault();
+      go(0);
+    } else if (key === "End") {
+      e.preventDefault();
+      go(slides.length - 1);
+    } else if (key === "i" || key === "I" || key === "ш" || key === "Ш") {
+      closeNotes();
+      toc.classList.toggle("open");
+    } else if (key === "n" || key === "N" || key === "т" || key === "Т") {
+      closeToc();
+      notes.classList.toggle("open");
+    } else if (key === "f" || key === "F" || key === "а" || key === "А") {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    } else if (key === "Escape") {
+      closeToc();
+      closeNotes();
+    }
+  });
+
+  frame.addEventListener("click", function (e) {
+    if (e.target.closest("button, a, #toc, #notes")) return;
+    var x = e.clientX / window.innerWidth;
+    if (x < 0.18) go(i - 1);
+    else if (x > 0.82) go(i + 1);
+  });
+
+  var start = parseInt(String(location.hash).slice(1), 10);
+  if (start >= 1 && start <= slides.length) i = start - 1;
+  window.addEventListener("resize", fit);
+  fit();
+  render();
+})();
+</script>
+</body>
+</html>
