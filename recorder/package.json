@@ -1,0 +1,14 @@
+{
+  "name": "record-and-replay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Record a browser session in Chrome and export a Playwright replay.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:replay": "node test/replay-fixture.js",
+    "test:extension": "node test/extension-smoke.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Record and replay fixture</title>
+</head>
+<body>
+  <form id="login">
+    <label for="email">Email</label>
+    <input id="email" name="email" data-testid="email" autocomplete="username" />
+
+    <label>Notes <input name="notes" autocomplete="off" /></label>
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" data-testid="password" autocomplete="current-password" />
+
+    <label for="country">Country</label>
+    <select id="country" name="country">
+      <option value="">Choose</option>
+      <option value="ru">Russia</option>
+      <option value="fi">Finland</option>
+    </select>
+
+    <button type="button" id="details">Details</button>
+    <button type="button" id="cancel">Cancel</button>
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="result"></p>
+  <div><input id=":r1:" name="token" autocomplete="off" /></div>
+  <a href="done.html">More info</a>
+  <script>
+    document.getElementById('details').addEventListener('click', function () {
+      history.pushState({ details: true }, '', '#details');
+    });
+    document.getElementById('login').addEventListener('submit', function (event) {
+      event.preventDefault();
+      var email = document.getElementById('email').value;
+      var password = document.getElementById('password').value;
+      var country = document.getElementById('country').value;
+      if (!email || country !== 'ru' || password !== 'recorded-secret') {
+        document.getElementById('result').textContent = 'rejected';
+        return;
+      }
+      location.assign('done.html?from=login');
+    });
+  </script>
+</body>
+</html>
