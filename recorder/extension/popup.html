@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Record and Replay</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" width="28" height="28" alt="" />
+    <div>
+      <h1>Record and Replay</h1>
+      <p id="status">Not recording</p>
+    </div>
+  </header>
+  <p id="url" class="url">Open a page, then start.</p>
+  <button id="toggle" type="button">Start recording</button>
+  <p id="count" aria-live="polite">0 events</p>
+  <p id="notice" class="notice" hidden></p>
+  <div class="row">
+    <button id="export" type="button" class="secondary">Export script</button>
+    <button id="clear" type="button" class="ghost">Clear</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 data/sessions/*
 !data/sessions/.gitkeep
+recorder/node_modules/
+recorder/test-results/
+recorder/playwright-report/
+recorder/.replay-out/
+recorder/blob-report/
